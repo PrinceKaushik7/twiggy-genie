@@ -1,0 +1,709 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie</title>
+<meta name="description" content="Order food by chatting. Genie uses the same MCP tools as any AI assistant.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A7%9E%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --bg:#fff8f1; --panel:#ffffff; --ink:#2b1d14; --muted:#7d6a5c; --line:#efe1d3;
+  --brand:#ff6a1a; --brand-ink:#ffffff; --brand-soft:#ffe9db;
+  --ok:#17874a; --warn:#b45309; --bad:#c62828; --veg:#1b9a4b; --nonveg:#c62828;
+  --user:#2b1d14; --user-ink:#fff8f1; --code:#f6ebe0; --shadow:0 1px 2px rgba(60,30,10,.06),0 8px 24px rgba(60,30,10,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root{--bg:#171210; --panel:#201915; --ink:#f6ece3; --muted:#b09d8e; --line:#35291f;
+    --brand-soft:#3a2314; --user:#ff6a1a; --user-ink:#1a0f08; --code:#2a2019; --shadow:none}
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+.sr{position:absolute;left:-9999px}
+
+/* ---------- auth ---------- */
+#auth{min-height:100%;display:grid;place-items:center;padding:24px 16px}
+.auth-card{width:100%;max-width:460px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:28px;box-shadow:var(--shadow)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:24px;letter-spacing:-.02em}
+.brand .logo{width:38px;height:38px;border-radius:12px;background:var(--brand);display:grid;place-items:center;font-size:22px}
+.tagline{color:var(--muted);margin:6px 0 18px}
+.tabs{display:flex;gap:4px;background:var(--bg);padding:4px;border-radius:12px;margin-bottom:16px}
+.tabs button{flex:1;border:0;background:transparent;padding:8px 6px;border-radius:9px;color:var(--muted);font-weight:600}
+.tabs button[aria-selected=true]{background:var(--panel);color:var(--ink);box-shadow:var(--shadow)}
+label.f{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+.in{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.in:focus,textarea:focus{outline:2px solid var(--brand);outline-offset:1px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--bg);padding:5px 11px;border-radius:999px;font-size:13px}
+.chip[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.btn{border:0;background:var(--brand);color:var(--brand-ink);padding:10px 16px;border-radius:12px;font-weight:700}
+.btn:hover{filter:brightness(1.05)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.small{padding:6px 11px;font-size:13px;border-radius:9px}
+.btn.block{width:100%;margin-top:18px}
+.err{color:var(--bad);font-size:13px;min-height:18px;margin-top:10px}
+.hint{color:var(--muted);font-size:12.5px;margin-top:10px}
+
+/* ---------- app shell ---------- */
+#app{height:100%;display:grid;grid-template-rows:auto 1fr;max-width:1280px;margin:0 auto}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;flex-wrap:wrap}
+header .brand{font-size:19px}
+header .brand .logo{width:30px;height:30px;font-size:17px;border-radius:9px}
+.pill{border:1px solid var(--line);background:var(--panel);padding:5px 11px;border-radius:999px;font-size:13px;color:var(--muted)}
+.spacer{flex:1}
+.iconbtn{border:1px solid var(--line);background:var(--panel);padding:6px 10px;border-radius:10px;font-size:13px}
+.iconbtn[aria-pressed=true]{background:var(--brand-soft);border-color:var(--brand)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 370px;gap:14px;padding:0 16px 16px;min-height:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);min-height:0}
+#chatCard{display:grid;grid-template-rows:1fr auto;min-height:0}
+#log{overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth}
+.msg{max-width:88%;display:flex;flex-direction:column;gap:6px}
+.msg.user{align-self:flex-end}
+.bubble{padding:10px 14px;border-radius:16px;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:anywhere}
+.msg.user .bubble{background:var(--user);color:var(--user-ink);border-bottom-right-radius:5px}
+.msg.bot .bubble{background:var(--bg);border:1px solid var(--line);border-bottom-left-radius:5px}
+.bubble:empty{display:none}
+.bubble ul{margin:4px 0;padding-left:18px}
+.note{align-self:center;color:var(--muted);font-size:13px;background:var(--bg);border:1px dashed var(--line);padding:4px 12px;border-radius:999px}
+.note.live{border-style:solid;border-color:var(--brand);color:var(--ink)}
+.meta{font-size:11.5px;color:var(--muted)}
+details.trace{font-size:12.5px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:6px 10px}
+details.trace summary{cursor:pointer;color:var(--muted);font-weight:600}
+.call{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;padding:5px 0;border-top:1px dashed var(--line);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+.call:first-of-type{border-top:0}
+.call .fn{font-weight:700}
+.call .args{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.call .res{grid-column:2;color:var(--muted);white-space:normal}
+.call .res.ok::before{content:"✓ ";color:var(--ok);font-weight:700}
+.call .res.bad::before{content:"✗ ";color:var(--bad);font-weight:700}
+.call .res.bad{color:var(--bad)}
+.call.running .fn::after{content:" …";color:var(--brand)}
+.preview{border:2px solid var(--brand);border-radius:16px;background:var(--panel);padding:14px;max-width:440px}
+.preview h4{margin:0 0 8px;font-size:15px}
+.preview .ln{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:14px}
+.preview .tot{border-top:1px solid var(--line);margin-top:6px;padding-top:8px;font-weight:800}
+.preview .sub{color:var(--muted);font-size:13px;margin-top:4px}
+.preview .warn{background:#fff3cd;color:#664d03;border-radius:10px;padding:7px 10px;margin-top:8px;font-size:13px}
+@media (prefers-color-scheme: dark){.preview .warn{background:#43330a;color:#ffe29a}}
+.preview .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.preview.old{opacity:.55;border-color:var(--line)}
+.vt{display:inline-block;width:10px;height:10px;border-radius:2px;border:1.5px solid;margin-right:6px;position:relative;top:1px}
+.vt.veg{border-color:var(--veg)}.vt.veg::after{content:"";position:absolute;inset:2px;background:var(--veg);border-radius:50%}
+.vt.nonveg,.vt.egg{border-color:var(--nonveg)}.vt.nonveg::after,.vt.egg::after{content:"";position:absolute;inset:2px;background:var(--nonveg);border-radius:50%}
+.vt.egg{border-color:var(--warn)}.vt.egg::after{background:var(--warn)}
+.empty{margin:auto;text-align:center;max-width:520px;color:var(--muted)}
+.empty h2{color:var(--ink);margin:0 0 6px;letter-spacing:-.02em}
+.empty .chips{justify-content:center;margin-top:14px}
+.empty .chip{padding:8px 14px;font-size:14px;background:var(--panel)}
+.empty .chip:hover{border-color:var(--brand)}
+form#composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line);align-items:flex-end}
+textarea#input{flex:1;resize:none;max-height:140px;min-height:44px;padding:11px 13px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+#mic.rec{background:var(--bad);color:#fff;border-color:var(--bad)}
+.side{display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0}
+.side .card{padding:14px}
+.side h3{margin:0 0 10px;font-size:14px;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
+.cartline{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:7px 0;border-top:1px solid var(--line);font-size:14px}
+.cartline:first-of-type{border-top:0}
+.cartline .nm{font-weight:600}
+.cartline .sm{color:var(--muted);font-size:12.5px}
+.qty{display:inline-flex;align-items:center;gap:6px}
+.qty button{width:24px;height:24px;border-radius:7px;border:1px solid var(--line);background:var(--bg);line-height:1;padding:0}
+.carttot{display:flex;justify-content:space-between;border-top:2px solid var(--line);margin-top:6px;padding-top:8px;font-weight:800}
+.muted{color:var(--muted)}
+.steps{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:0}
+.steps li{display:grid;grid-template-columns:20px 1fr;gap:8px;position:relative;padding-bottom:10px;font-size:13.5px;color:var(--muted)}
+.steps li::before{content:"";width:12px;height:12px;border-radius:50%;border:2px solid var(--line);background:var(--panel);margin:4px 0 0 3px;z-index:1}
+.steps li::after{content:"";position:absolute;left:8.5px;top:18px;bottom:-2px;width:2px;background:var(--line)}
+.steps li:last-child::after{display:none}
+.steps li.done{color:var(--ink)}
+.steps li.done::before{background:var(--ok);border-color:var(--ok)}
+.steps li.done::after{background:var(--ok)}
+.steps li.cur{color:var(--ink);font-weight:700}
+.steps li.cur::before{background:var(--brand);border-color:var(--brand);box-shadow:0 0 0 4px var(--brand-soft)}
+.badge{font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}
+.badge.ok{background:#dff5e8;color:var(--ok)}.badge.bad{background:#fde3e3;color:var(--bad)}
+.oldorder{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid var(--line)}
+.oldorder:first-of-type{border-top:0}
+.mtabs{display:none}
+
+/* ---------- modal ---------- */
+dialog{border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--ink);padding:22px;max-width:560px;width:calc(100% - 32px);box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(20,10,5,.5)}
+dialog h3{margin:0 0 4px}
+pre.code{background:var(--code);padding:10px 12px;border-radius:10px;overflow:auto;font-size:12px;margin:8px 0;white-space:pre-wrap;word-break:break-all}
+.actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+
+@media (max-width:900px){
+  main{grid-template-columns:1fr;grid-template-rows:auto 1fr;padding:0 10px 10px}
+  .mtabs{display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:12px;border:1px solid var(--line)}
+  .mtabs button{flex:1;border:0;background:transparent;padding:8px;border-radius:9px;font-weight:600;color:var(--muted)}
+  .mtabs button[aria-selected=true]{background:var(--brand);color:var(--brand-ink)}
+  #chatCard,.side{grid-row:2;grid-column:1}
+  main[data-pane=chat] .side{display:none}
+  main[data-pane=side] #chatCard{display:none}
+  .msg{max-width:96%}
+  header .pill.profile{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ============================ AUTH ============================ -->
+<section id="auth" class="hidden">
+  <div class="auth-card">
+    <div class="brand"><span class="logo">🧞</span> Twiggy Genie</div>
+    <p class="tagline">Order food by chatting. Genie only uses the same MCP tools that any AI assistant can use.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="guest" aria-selected="true">Quick start</button>
+      <button role="tab" data-tab="signup" aria-selected="false">Sign up</button>
+      <button role="tab" data-tab="login" aria-selected="false">Log in</button>
+    </div>
+    <form id="authForm" autocomplete="on">
+      <div data-show="signup"><label class="f" for="a_name">Name</label><input class="in" id="a_name" autocomplete="name"></div>
+      <div data-show="signup login"><label class="f" for="a_email">Email</label><input class="in" id="a_email" type="email" autocomplete="email"></div>
+      <div data-show="signup login"><label class="f" for="a_pass">Password</label><input class="in" id="a_pass" type="password" minlength="8" autocomplete="current-password"></div>
+      <div data-show="guest signup">
+        <label class="f">Diet</label>
+        <div class="chips" id="a_diet" role="radiogroup" aria-label="Diet"></div>
+        <label class="f">Allergens</label>
+        <div class="chips" id="a_all" aria-label="Allergens"></div>
+        <div class="row2">
+          <div><label class="f" for="a_city">City</label><select class="in" id="a_city"></select></div>
+          <div><label class="f" for="a_budget">Default budget (₹)</label><input class="in" id="a_budget" type="number" min="1" placeholder="e.g. 500"></div>
+        </div>
+        <label class="f" for="a_addr">Delivery address <span class="muted">(optional)</span></label>
+        <input class="in" id="a_addr" placeholder="Defaults to Home in your city">
+      </div>
+      <button class="btn block" id="a_go" type="submit">Start ordering</button>
+      <div class="err" id="a_err" role="alert"></div>
+    </form>
+    <p class="hint" id="a_hint">Quick start creates a throw-away profile so you can try Genie right away. Your diet and allergens are enforced in code on every order, not just in a prompt.</p>
+  </div>
+</section>
+
+<!-- ============================ APP ============================ -->
+<div id="app" class="hidden">
+  <header>
+    <div class="brand"><span class="logo">🧞</span> Twiggy Genie</div>
+    <span class="pill profile" id="profilePill"></span>
+    <span class="spacer"></span>
+    <button class="iconbtn" id="btnHinglish" aria-pressed="false" title="Hinglish voice and suggestions">हिं Hinglish</button>
+    <button class="iconbtn" id="btnSpeak" aria-pressed="false" title="Read replies aloud">🔊 Speak</button>
+    <button class="iconbtn" id="btnMcp" title="Use Twiggy from Claude, Cursor or MCP Inspector">🔌 MCP</button>
+    <button class="iconbtn" id="btnProfile">👤 Profile</button>
+    <button class="iconbtn" id="btnLogout">Log out</button>
+  </header>
+  <main data-pane="chat" id="main">
+    <div class="mtabs" role="tablist">
+      <button role="tab" data-pane="chat" aria-selected="true">Chat</button>
+      <button role="tab" data-pane="side" aria-selected="false">Cart &amp; orders <span id="cartBadge"></span></button>
+    </div>
+    <section class="card" id="chatCard" aria-label="Chat with Genie">
+      <div id="log" aria-live="polite"></div>
+      <form id="composer">
+        <button type="button" class="iconbtn" id="mic" title="Speak your order" aria-label="Speak your order">🎤</button>
+        <textarea id="input" rows="1" placeholder="e.g. order something spicy under ₹300 that arrives in 30 minutes, no peanuts" aria-label="Message Genie"></textarea>
+        <button class="btn" id="send" type="submit">Send</button>
+      </form>
+    </section>
+    <aside class="side" aria-label="Cart and orders">
+      <section class="card"><h3>Your cart <span id="cartMeta" class="muted" style="text-transform:none;font-weight:500"></span></h3><div id="cart"></div></section>
+      <section class="card"><h3>Live order <span id="orderBadge"></span></h3><div id="tracker"><p class="muted" style="margin:0">No active order. Once you confirm one, it is tracked here and in the chat.</p></div></section>
+      <section class="card"><h3>Past orders</h3><div id="past"><p class="muted" style="margin:0">Nothing yet.</p></div></section>
+    </aside>
+  </main>
+</div>
+
+<!-- profile -->
+<dialog id="dlgProfile">
+  <h3>Your profile</h3>
+  <p class="muted" style="margin:0 0 6px">Genie and the MCP tools enforce this on every order.</p>
+  <form id="profileForm" method="dialog">
+    <label class="f">Diet</label><div class="chips" id="p_diet"></div>
+    <label class="f">Allergens</label><div class="chips" id="p_all"></div>
+    <div class="row2">
+      <div><label class="f" for="p_city">City</label><select class="in" id="p_city"></select></div>
+      <div><label class="f" for="p_budget">Default budget (₹)</label><input class="in" id="p_budget" type="number" min="1"></div>
+    </div>
+    <label class="f" for="p_addr">Delivery address</label><input class="in" id="p_addr">
+    <div class="err" id="p_err" role="alert"></div>
+    <div class="actions"><button type="button" class="btn ghost" id="p_cancel">Close</button><button class="btn" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<!-- mcp -->
+<dialog id="dlgMcp">
+  <h3>Use Twiggy from any MCP client</h3>
+  <p class="muted" style="margin:0 0 6px">Remote Streamable-HTTP server, bearer token per user. Same tools Genie uses:
+    <code>search_restaurants, get_menu, add_to_cart, view_cart, preview_order, place_order, track_order, cancel_order</code>.</p>
+  <label class="f">Endpoint</label><pre class="code" id="m_url"></pre>
+  <label class="f">Your token (this account only — keep it private)</label><pre class="code" id="m_tok"></pre>
+  <label class="f">Claude Desktop / Cursor config</label><pre class="code" id="m_cfg"></pre>
+  <p class="hint">MCP Inspector: transport “Streamable HTTP”, URL above, header <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+  <div class="actions"><button class="btn ghost" id="m_copy">Copy config</button><button class="btn" id="m_close">Close</button></div>
+</dialog>
+
+<script>
+"use strict";
+/* ------------------------------------------------------------------ helpers */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const inr = n => "₹" + Number(n).toLocaleString("en-IN");
+const DIETS = [["veg", "Vegetarian"], ["jain", "Jain"], ["eggetarian", "Eggetarian"], ["nonveg", "Non-veg"]];
+const ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"];
+const CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"];
+const STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+const STEP_LABEL = { PLACED: "Order placed", ACCEPTED: "Restaurant accepted", PREPARING: "Preparing your food", OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled" };
+
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+let token = store.get("tw_token");
+let me = null;
+let sid = store.get("tw_sid");
+let busy = false;
+let hinglish = store.get("tw_hi") === "1";
+let speakOn = store.get("tw_speak") === "1";
+const trackers = new Map();   // order_id -> AbortController
+
+function errMsg(j, fallback = "Something went wrong.") {
+  if (!j) return fallback;
+  if (j.error && j.error.message) return j.error.message;
+  if (j.detail) {
+    if (typeof j.detail === "string") return j.detail;
+    if (j.detail.message) return j.detail.message;
+    if (Array.isArray(j.detail)) return j.detail.map(d => d.msg).join("; ");
+  }
+  return fallback;
+}
+
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+  if (token) headers.Authorization = "Bearer " + token;
+  const r = await fetch("/api" + path, { ...opts, headers });
+  let j = null; try { j = await r.json(); } catch { /* empty */ }
+  if (r.status === 401 && token && !opts.noAuthRedirect) { logout("Your session expired. Please sign in again."); throw new Error("401"); }
+  if (!r.ok) { const e = new Error(errMsg(j)); e.status = r.status; e.body = j; throw e; }
+  return j;
+}
+
+/* Server-Sent Events over fetch (EventSource cannot send an Authorization header). */
+async function sse(path, { method = "GET", body, signal }, onEvent) {
+  const r = await fetch("/api" + path, {
+    method, signal,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token, Accept: "text/event-stream" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) { let j = null; try { j = await r.json(); } catch { /* */ } throw new Error(errMsg(j, "Request failed (" + r.status + ")")); }
+  const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+      let ev = "message", data = "";
+      for (const line of raw.split("\n")) {
+        if (line.startsWith("event:")) ev = line.slice(6).trim();
+        else if (line.startsWith("data:")) data += line.slice(5).trim();
+      }
+      if (data) { try { onEvent(ev, JSON.parse(data)); } catch (e) { console.error("bad SSE chunk", e); } }
+    }
+  }
+}
+
+/* minimal, XSS-safe formatting: **bold** and "- " bullets, everything via textContent */
+function renderText(target, text) {
+  target.textContent = "";
+  const lines = text.split("\n"); let ul = null;
+  lines.forEach((line, idx) => {
+    const m = line.match(/^\s*[-•]\s+(.*)$/);
+    const host = m ? (ul || (ul = target.appendChild(el("ul")))) : target;
+    if (!m) ul = null;
+    const content = m ? m[1] : line;
+    const holder = m ? host.appendChild(el("li")) : host;
+    content.split(/(\*\*[^*]+\*\*)/g).forEach(part => {
+      if (!part) return;
+      if (part.startsWith("**") && part.endsWith("**")) holder.appendChild(el("strong", null, part.slice(2, -2)));
+      else holder.appendChild(document.createTextNode(part));
+    });
+    if (!m && idx < lines.length - 1) holder.appendChild(document.createTextNode("\n"));
+  });
+}
+
+/* ------------------------------------------------------------------ auth screen */
+let authTab = "guest";
+let authDiet = "veg"; const authAll = new Set();
+
+function chipGroup(host, items, { multi, get, set, labels }) {
+  host.textContent = "";
+  items.forEach(v => {
+    const b = el("button", "chip", labels ? labels[v] : v.replace("_", " "));
+    b.type = "button"; b.dataset.v = v;
+    const sync = () => b.setAttribute("aria-pressed", String(multi ? get().has(v) : get() === v));
+    b.addEventListener("click", () => { set(v); $$(".chip", host).forEach(c => c.setAttribute("aria-pressed", String(multi ? get().has(c.dataset.v) : get() === c.dataset.v))); });
+    sync(); host.appendChild(b);
+  });
+}
+const dietLabels = Object.fromEntries(DIETS);
+function fillCities(sel) { sel.textContent = ""; CITIES.forEach(c => sel.appendChild(new Option(c, c))); }
+
+function initAuth() {
+  fillCities($("#a_city"));
+  chipGroup($("#a_diet"), DIETS.map(d => d[0]), { get: () => authDiet, set: v => { authDiet = v; }, labels: dietLabels });
+  chipGroup($("#a_all"), ALLERGENS, { multi: true, get: () => authAll, set: v => { authAll.has(v) ? authAll.delete(v) : authAll.add(v); } });
+  $$(".tabs button").forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+  setTab("guest");
+  $("#authForm").addEventListener("submit", onAuthSubmit);
+}
+function setTab(t) {
+  authTab = t;
+  $$(".tabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === t)));
+  $$("#authForm [data-show]").forEach(d => d.classList.toggle("hidden", !d.dataset.show.split(" ").includes(t)));
+  $("#a_go").textContent = { guest: "Start ordering", signup: "Create account", login: "Log in" }[t];
+  $("#a_pass").autocomplete = t === "signup" ? "new-password" : "current-password";
+  $("#a_hint").classList.toggle("hidden", t !== "guest");
+  $("#a_err").textContent = "";
+}
+async function onAuthSubmit(e) {
+  e.preventDefault();
+  const err = $("#a_err"); err.textContent = ""; $("#a_go").disabled = true;
+  const profile = () => {
+    const p = { diet: authDiet, allergens: [...authAll], city: $("#a_city").value };
+    const b = parseInt($("#a_budget").value, 10); if (b > 0) p.budget = b;
+    const a = $("#a_addr").value.trim(); if (a) p.address = a;
+    return p;
+  };
+  try {
+    let res;
+    if (authTab === "guest") res = await api("/eval/token", { method: "POST", body: JSON.stringify(profile()), noAuthRedirect: true }), res = { token: res.token };
+    else if (authTab === "signup") res = await api("/auth/signup", { method: "POST", noAuthRedirect: true, body: JSON.stringify({ ...profile(), email: $("#a_email").value.trim(), password: $("#a_pass").value, name: $("#a_name").value.trim() || undefined }) });
+    else res = await api("/auth/login", { method: "POST", noAuthRedirect: true, body: JSON.stringify({ email: $("#a_email").value.trim(), password: $("#a_pass").value }) });
+    token = res.token; store.set("tw_token", token); store.del("tw_sid"); sid = null;
+    await enterApp();
+  } catch (x) { err.textContent = x.message; }
+  finally { $("#a_go").disabled = false; }
+}
+
+function logout(msg) {
+  trackers.forEach(c => c.abort()); trackers.clear();
+  token = null; me = null; sid = null; store.del("tw_token"); store.del("tw_sid");
+  $("#app").classList.add("hidden"); $("#auth").classList.remove("hidden");
+  $("#a_err").textContent = msg || "";
+}
+
+/* ------------------------------------------------------------------ app */
+async function enterApp() {
+  me = await api("/me");
+  $("#auth").classList.add("hidden"); $("#app").classList.remove("hidden");
+  renderProfile();
+  $("#log").textContent = "";
+  await restoreChat();
+  await refreshCart(); await refreshOrders();
+  $("#input").focus();
+}
+function renderProfile() {
+  const bits = [dietLabels[me.diet] || me.diet, me.allergens.length ? "no " + me.allergens.join(", ") : "no allergens", me.city, me.budget ? "budget " + inr(me.budget) : null].filter(Boolean);
+  $("#profilePill").textContent = bits.join(" · ");
+  $("#btnHinglish").setAttribute("aria-pressed", String(hinglish));
+  $("#btnSpeak").setAttribute("aria-pressed", String(speakOn));
+}
+
+async function restoreChat() {
+  if (sid) {
+    try {
+      const h = await api("/chat/" + sid);
+      if (h.messages.length) { h.messages.forEach(m => addMsg(m.role === "user" ? "user" : "bot", m.content)); scrollDown(); return; }
+    } catch { sid = null; store.del("tw_sid"); }
+  }
+  showEmpty();
+}
+
+/* time-of-day suggestions (bonus) */
+function suggestions(prefs) {
+  const h = new Date().getHours();
+  const en = h < 11 ? ["order a light breakfast", "a dosa under 200"]
+    : h < 15 ? ["get me a light lunch", "something spicy under 300"]
+      : h < 19 ? ["a quick snack under 150", "a dessert under 200"]
+        : h < 23 ? ["order a spicy dinner under 400", "a vegetarian dinner without dairy under 350"]
+          : ["a late-night biryani", "something sweet under 150"];
+  const hi = h < 11 ? ["naashta order karo", "ek dosa chahiye"]
+    : h < 15 ? ["halka lunch order karo", "kuch teekha 300 ke andar"]
+      : h < 19 ? ["kuch snack chahiye", "ek dessert 200 ke andar"]
+        : h < 23 ? ["dinner order karo", "2 paneer wala kuch chahiye"]
+          : ["raat ko biryani chahiye", "kuch meetha chahiye"];
+  const out = (hinglish ? hi : en).slice();
+  if (prefs && prefs.has_history) out.unshift(hinglish ? "mera usual order karo" : "order my usual");
+  return out;
+}
+async function showEmpty() {
+  const log = $("#log"); log.textContent = "";
+  const box = el("div", "empty"); box.id = "emptyState";
+  box.appendChild(el("h2", null, "What are you hungry for?"));
+  box.appendChild(el("p", null, "Tell Genie in your own words — dish, budget, delivery time, what to avoid. It will show you a full preview and wait for your “yes” before anything is ordered."));
+  const chips = el("div", "chips"); box.appendChild(chips); log.appendChild(box);
+  let prefs = null; try { prefs = await api("/me/preferences"); } catch { /* ignore */ }
+  suggestions(prefs).forEach(s => { const c = el("button", "chip", s); c.type = "button"; c.addEventListener("click", () => send(s)); chips.appendChild(c); });
+}
+
+/* ------------------------------------------------------------------ chat rendering */
+function scrollDown() { const l = $("#log"); l.scrollTop = l.scrollHeight; }
+function clearEmpty() { const e = $("#emptyState"); if (e) e.remove(); }
+function addMsg(role, text) {
+  clearEmpty();
+  const m = el("div", "msg " + role); const b = el("div", "bubble"); m.appendChild(b);
+  if (text) renderText(b, text);
+  $("#log").appendChild(m); return { m, b };
+}
+function addNote(text, live) { clearEmpty(); const n = el("div", "note" + (live ? " live" : ""), text); $("#log").appendChild(n); scrollDown(); return n; }
+
+function previewCard(p) {
+  $$(".preview:not(.old)").forEach(c => { c.classList.add("old"); $$("button", c).forEach(b => b.disabled = true); });
+  const c = el("div", "preview");
+  c.appendChild(el("h4", null, "Order preview · " + p.restaurant_name));
+  p.items.forEach(i => {
+    const ln = el("div", "ln"); const l = el("span"); const vt = el("span", "vt " + i.veg_type); l.append(vt, document.createTextNode(i.quantity + " × " + i.name));
+    ln.append(l, el("span", null, inr(i.line_total))); c.appendChild(ln);
+  });
+  const t = el("div", "ln tot"); t.append(el("span", null, "Total"), el("span", null, inr(p.total))); c.appendChild(t);
+  c.appendChild(el("div", "sub", "ETA about " + p.eta_minutes + " min · deliver to " + p.delivery_address));
+  c.appendChild(el("div", "sub", "Valid for " + Math.round(p.expires_in_seconds / 60) + " min · id " + p.confirmation_id));
+  p.warnings.forEach(w => c.appendChild(el("div", "warn", "⚠ " + w.message)));
+  const acts = el("div", "acts");
+  const yes = el("button", "btn small", p.requires_acknowledgement ? "Yes, I'm sure — place order" : "Yes, place order");
+  const chg = el("button", "btn small ghost", "Change something");
+  yes.addEventListener("click", () => { $$("button", acts).forEach(b => b.disabled = true); send("yes"); });
+  chg.addEventListener("click", () => { $("#input").focus(); $("#input").placeholder = "e.g. make it two · swap it for something less spicy · remove it"; });
+  acts.append(yes, chg); c.appendChild(acts);
+  return c;
+}
+
+function traceFor(msgEl) {
+  let d = msgEl.querySelector("details.trace");
+  if (!d) { d = el("details", "trace"); d.open = true; d.appendChild(el("summary", null, "Tool calls (0)")); msgEl.insertBefore(d, msgEl.firstChild); }
+  return d;
+}
+function shortArgs(a) { const s = JSON.stringify(a); return s.length > 90 ? s.slice(0, 87) + "…" : s; }
+
+async function send(text) {
+  text = (text || "").trim();
+  if (!text || busy) return;
+  busy = true; $("#send").disabled = true; $("#input").value = ""; autoGrow();
+  window.speechSynthesis && window.speechSynthesis.cancel();
+  addMsg("user", text); scrollDown();
+  const bot = addMsg("bot", ""); const calls = new Map(); let spoken = "";
+  try {
+    await sse("/chat", { method: "POST", body: { message: text, session_id: sid } }, (ev, d) => {
+      switch (ev) {
+        case "session": sid = d.session_id; store.set("tw_sid", sid); break;
+        case "tool_call": {
+          const t = traceFor(bot.m); const row = el("div", "call running");
+          row.append(el("span", "fn", d.name), el("span", "args", shortArgs(d.args)), el("span", "res", "")); t.appendChild(row);
+          calls.set(d.id, row); t.firstChild.textContent = "Tool calls (" + calls.size + ")"; break;
+        }
+        case "tool_result": {
+          const row = calls.get(d.id); if (!row) break;
+          row.classList.remove("running"); const r = row.querySelector(".res"); r.classList.add(d.ok ? "ok" : "bad"); r.textContent = d.summary; break;
+        }
+        case "token": spoken += d.text; bot.b.textContent += d.text; break;
+        case "cart": renderCart(d); break;
+        case "preview": bot.m.appendChild(previewCard(d)); break;
+        case "order": onOrder(d); break;
+        case "status": addNote(d.text); break;
+        case "error": addNote("⚠ " + d.message); break;
+        case "done": {
+          renderText(bot.b, bot.b.textContent);
+          if (d.calls !== undefined) {
+            const bits = [d.tool_calls + " tool call" + (d.tool_calls === 1 ? "" : "s"), (d.latency_s ?? 0) + "s", d.mode === "llm" ? "LLM" : "rules agent"];
+            if (d.usage && d.usage.cost_usd) bits.push("$" + d.usage.cost_usd);
+            bot.m.appendChild(el("div", "meta", bits.join(" · ")));
+          }
+          const tr = bot.m.querySelector("details.trace"); if (tr) tr.open = false;
+          break;
+        }
+      }
+      scrollDown();
+    });
+    if (speakOn && spoken) speak(spoken);
+  } catch (e) {
+    if (String(e.message) !== "401") addNote("⚠ " + e.message);
+  } finally {
+    busy = false; $("#send").disabled = false; $("#input").focus();
+    if (!bot.b.textContent && !bot.m.querySelector(".preview")) bot.m.remove();
+  }
+}
+
+/* ------------------------------------------------------------------ cart panel */
+function renderCart(c) {
+  const host = $("#cart"); host.textContent = "";
+  $("#cartBadge").textContent = c.item_count ? "(" + c.item_count + ")" : "";
+  if (c.is_empty) { host.appendChild(el("p", "muted", "Your cart is empty.")).style.margin = "0"; $("#cartMeta").textContent = ""; return; }
+  $("#cartMeta").textContent = c.restaurant_name + (c.restaurant_is_open ? "" : " · CLOSED");
+  c.items.forEach(i => {
+    const ln = el("div", "cartline");
+    const left = el("div"); const nm = el("div", "nm"); nm.append(el("span", "vt " + i.veg_type), document.createTextNode(i.name)); left.appendChild(nm);
+    left.appendChild(el("div", "sm", inr(i.unit_price) + " each · spice " + i.spice_level + "/5"));
+    const right = el("div"); right.style.textAlign = "right";
+    const q = el("div", "qty"); const minus = el("button", null, "−"), plus = el("button", null, "+");
+    minus.setAttribute("aria-label", "Decrease " + i.name); plus.setAttribute("aria-label", "Increase " + i.name);
+    minus.addEventListener("click", () => setQty(i.dish_id, i.quantity - 1)); plus.addEventListener("click", () => setQty(i.dish_id, i.quantity + 1));
+    q.append(minus, el("span", null, String(i.quantity)), plus); right.appendChild(q); right.appendChild(el("div", "sm", inr(i.line_total)));
+    ln.append(left, right); host.appendChild(ln);
+  });
+  const t = el("div", "carttot"); t.append(el("span", null, "Total"), el("span", null, inr(c.total))); host.appendChild(t);
+  host.appendChild(el("div", "sm muted", "ETA about " + c.eta_minutes + " min")).style.cssText = "font-size:12.5px;margin-top:4px";
+  c.warnings.forEach(w => { const x = el("div", "preview warn", "⚠ " + w.message); x.style.cssText = "border:0;margin-top:8px;padding:7px 10px;font-size:13px;background:#fff3cd;color:#664d03;border-radius:10px"; host.appendChild(x); });
+  const clr = el("button", "btn ghost small", "Clear cart"); clr.style.marginTop = "10px";
+  clr.addEventListener("click", async () => { try { renderCart(await api("/cart", { method: "DELETE" })); } catch (e) { addNote("⚠ " + e.message); } });
+  host.appendChild(clr);
+}
+async function refreshCart() { try { renderCart(await api("/cart")); } catch { /* ignore */ } }
+async function setQty(dish, q) {
+  try { renderCart(await api("/cart/items", { method: "POST", body: JSON.stringify({ dish_id: dish, quantity: Math.max(0, q), mode: "set" }) })); addNote("Cart changed — say “yes” and Genie will show you a fresh preview first."); }
+  catch (e) { addNote("⚠ " + e.message); }
+}
+
+/* ------------------------------------------------------------------ orders + live tracking (G3) */
+function onOrder(o) { renderTracker(o); trackStream(o.order_id); refreshOrders(); }
+
+function renderTracker(o) {
+  const host = $("#tracker"); host.textContent = "";
+  const b = $("#orderBadge"); b.textContent = "";
+  const head = el("div"); head.append(el("strong", null, o.order_id), document.createTextNode(" · " + o.restaurant_name)); host.appendChild(head);
+  host.appendChild(el("div", "muted", o.items.map(i => i.quantity + "× " + i.name).join(", ") + " · " + inr(o.total)));
+  if (o.status === "CANCELLED") { host.appendChild(el("div", "badge bad", "Cancelled")).style.cssText = "display:inline-block;margin-top:8px"; return; }
+  const idx = STEPS.indexOf(o.status);
+  const ul = el("ul", "steps");
+  STEPS.forEach((s, i) => ul.appendChild(el("li", i < idx || o.status === "DELIVERED" ? "done" : i === idx ? "cur" : "", STEP_LABEL[s])));
+  host.appendChild(ul);
+  if (o.status === "DELIVERED") b.appendChild(el("span", "badge ok", "Delivered"));
+  else { b.appendChild(el("span", "badge", o.eta_remaining_minutes != null ? "~" + o.eta_remaining_minutes + " min" : o.status)); }
+  if (o.cancellable) {
+    const c = el("button", "btn ghost small", "Cancel order"); c.addEventListener("click", async () => {
+      if (!confirm("Cancel " + o.order_id + "?")) return;
+      try { const r = await api("/orders/" + o.order_id + "/cancel", { method: "POST" }); renderTracker(r); refreshOrders(); addNote("Order " + r.order_id + " cancelled."); }
+      catch (e) { addNote("⚠ " + e.message); }
+    }); host.appendChild(c);
+  }
+}
+
+async function trackStream(orderId) {
+  if (trackers.has(orderId)) return;
+  const ctl = new AbortController(); trackers.set(orderId, ctl);
+  let note = null, last = null, tries = 0, finished = false;
+  while (!finished && !ctl.signal.aborted && tries < 5) {
+    try {
+      await sse("/orders/" + orderId + "/stream", { signal: ctl.signal }, (ev, d) => {
+        if (ev === "status") {
+          tries = 0; renderTracker(d);
+          if (d.status !== last) {
+            const text = "📦 " + d.order_id + ": " + (STEP_LABEL[d.status] || d.status) + (d.status !== "DELIVERED" && d.status !== "CANCELLED" && d.eta_remaining_minutes != null ? " · about " + d.eta_remaining_minutes + " min left" : "");
+            if (last !== null || d.status !== "PLACED") { if (note) note.classList.remove("live"); note = addNote(text, true); }
+            if (speakOn && last !== null) speak(STEP_LABEL[d.status] || d.status);
+            last = d.status;
+          }
+          if (["DELIVERED", "CANCELLED"].includes(d.status)) { finished = true; refreshOrders(); }
+        } else if (ev === "done") finished = true;
+      });
+      finished = true;
+    } catch (e) { if (ctl.signal.aborted) break; tries++; await new Promise(r => setTimeout(r, 2500)); }
+  }
+  trackers.delete(orderId);
+}
+
+async function refreshOrders() {
+  let list = []; try { list = (await api("/orders?limit=8")).orders; } catch { return; }
+  const host = $("#past"); host.textContent = "";
+  if (!list.length) { host.appendChild(el("p", "muted", "Nothing yet.")).style.margin = "0"; return; }
+  list.forEach(o => {
+    const r = el("div", "oldorder"); const l = el("span"); l.append(el("strong", null, o.order_id), document.createTextNode(" " + o.restaurant_name));
+    const s = el("span", "badge" + (o.status === "DELIVERED" ? " ok" : o.status === "CANCELLED" ? " bad" : ""), o.status.replace(/_/g, " ").toLowerCase());
+    r.append(l, s); host.appendChild(r);
+  });
+  const active = list.find(o => !["DELIVERED", "CANCELLED"].includes(o.status));
+  if (active && !trackers.has(active.order_id)) { renderTracker(active); trackStream(active.order_id); }
+  else if (!active && !$("#tracker .steps") && list[0]) renderTracker(list[0]);
+}
+
+/* ------------------------------------------------------------------ voice (bonus) */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null, listening = false;
+function speak(text) {
+  if (!("speechSynthesis" in window)) return;
+  const u = new SpeechSynthesisUtterance(text.replace(/\*\*/g, "").replace(/₹/g, "rupees ").replace(/\s+/g, " "));
+  u.lang = hinglish ? "hi-IN" : "en-IN"; u.rate = 1.02; window.speechSynthesis.speak(u);
+}
+function initVoice() {
+  if (!SR) { $("#mic").classList.add("hidden"); }
+  $("#mic").addEventListener("click", () => {
+    if (listening && recog) { recog.stop(); return; }
+    recog = new SR(); recog.lang = hinglish ? "hi-IN" : "en-IN"; recog.interimResults = true; recog.maxAlternatives = 1;
+    let finalText = "";
+    recog.onstart = () => { listening = true; $("#mic").classList.add("rec"); $("#mic").setAttribute("aria-pressed", "true"); };
+    recog.onresult = e => { let t = ""; for (const r of e.results) { t += r[0].transcript; if (r.isFinal) finalText = t; } $("#input").value = t; autoGrow(); };
+    recog.onerror = () => { addNote("Couldn't hear that — check microphone permission or type instead."); };
+    recog.onend = () => { listening = false; $("#mic").classList.remove("rec"); $("#mic").setAttribute("aria-pressed", "false"); const t = finalText || $("#input").value; if (t.trim()) send(t); };
+    try { recog.start(); } catch { /* already started */ }
+  });
+  $("#btnSpeak").addEventListener("click", () => { speakOn = !speakOn; store.set("tw_speak", speakOn ? "1" : "0"); if (!speakOn && window.speechSynthesis) window.speechSynthesis.cancel(); renderProfile(); });
+  $("#btnHinglish").addEventListener("click", () => { hinglish = !hinglish; store.set("tw_hi", hinglish ? "1" : "0"); renderProfile(); if ($("#emptyState")) showEmpty(); });
+}
+
+/* ------------------------------------------------------------------ profile + MCP dialogs */
+let pDiet = "veg"; const pAll = new Set();
+function openProfile() {
+  pDiet = me.diet; pAll.clear(); me.allergens.forEach(a => pAll.add(a));
+  fillCities($("#p_city")); $("#p_city").value = me.city; $("#p_budget").value = me.budget || ""; $("#p_addr").value = me.address_text || ""; $("#p_err").textContent = "";
+  chipGroup($("#p_diet"), DIETS.map(d => d[0]), { get: () => pDiet, set: v => { pDiet = v; }, labels: dietLabels });
+  chipGroup($("#p_all"), ALLERGENS, { multi: true, get: () => pAll, set: v => { pAll.has(v) ? pAll.delete(v) : pAll.add(v); } });
+  $("#dlgProfile").showModal();
+}
+async function saveProfile(e) {
+  e.preventDefault();
+  const body = { diet: pDiet, allergens: [...pAll], city: $("#p_city").value };
+  const b = parseInt($("#p_budget").value, 10); if (b > 0) body.budget = b;
+  const a = $("#p_addr").value.trim(); if (a && a !== me.address_text) body.address = a;
+  try { me = await api("/me", { method: "PUT", body: JSON.stringify(body) }); renderProfile(); $("#dlgProfile").close(); addNote("Profile updated — Genie and the tools now use it."); refreshCart(); }
+  catch (x) { $("#p_err").textContent = x.message; }
+}
+function openMcp() {
+  const url = location.origin + "/mcp";
+  const cfg = JSON.stringify({ mcpServers: { twiggy: { url, headers: { Authorization: "Bearer " + token } } } }, null, 2);
+  $("#m_url").textContent = url; $("#m_tok").textContent = token; $("#m_cfg").textContent = cfg; $("#dlgMcp").showModal();
+}
+
+/* ------------------------------------------------------------------ boot */
+function autoGrow() { const t = $("#input"); t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 140) + "px"; }
+function bind() {
+  $("#composer").addEventListener("submit", e => { e.preventDefault(); send($("#input").value); });
+  $("#input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send($("#input").value); } });
+  $("#input").addEventListener("input", autoGrow);
+  $("#btnLogout").addEventListener("click", () => logout());
+  $("#btnProfile").addEventListener("click", openProfile);
+  $("#p_cancel").addEventListener("click", () => $("#dlgProfile").close());
+  $("#profileForm").addEventListener("submit", saveProfile);
+  $("#btnMcp").addEventListener("click", openMcp);
+  $("#m_close").addEventListener("click", () => $("#dlgMcp").close());
+  $("#m_copy").addEventListener("click", async () => { try { await navigator.clipboard.writeText($("#m_cfg").textContent); $("#m_copy").textContent = "Copied"; setTimeout(() => $("#m_copy").textContent = "Copy config", 1500); } catch { /* ignore */ } });
+  $$(".mtabs button").forEach(b => b.addEventListener("click", () => { $("#main").dataset.pane = b.dataset.pane; $$(".mtabs button").forEach(x => x.setAttribute("aria-selected", String(x === b))); }));
+}
+(async function boot() {
+  bind(); initAuth(); initVoice();
+  if (token) { try { await enterApp(); return; } catch (e) { token = null; store.del("tw_token"); } }
+  $("#auth").classList.remove("hidden");
+})();
+</script>
+</body>
+</html>
