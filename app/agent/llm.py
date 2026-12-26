@@ -46,6 +46,12 @@ async def tool_specs() -> list[dict]:
         params.get("properties", {}).pop("ctx", None)
         if isinstance(params.get("required"), list) and "ctx" in params["required"]:
             params["required"].remove("ctx")
+        # Some models (gpt-oss) send null for omitted optional args and providers validate that
+        # server-side, so optional scalars must accept null. The Toolbox strips nulls before calling.
+        required = set(params.get("required", []))
+        for name, prop in params.get("properties", {}).items():
+            if name not in required and isinstance(prop.get("type"), str):
+                prop["type"] = [prop["type"], "null"]
         specs.append({"type": "function", "function": {
             "name": t.name, "description": (t.description or "")[:900], "parameters": params}})
     return specs
@@ -94,6 +100,12 @@ class LLMAgent:
                                       headers={"Authorization": f"Bearer {settings.llm_api_key}"})
                 if r.status_code in (429, 500, 502, 503, 504):
                     last = f"HTTP {r.status_code}: {r.text[:160]}"
+                    if r.status_code == 429 and attempt < 2:      # honour the provider's own back-off, capped
+                        try:
+                            wait = float(r.headers.get("retry-after", "0"))
+                        except ValueError:
+                            wait = 0.0
+                        await asyncio.sleep(min(max(wait, 1.0), 6.0))
                     raise httpx.HTTPStatusError("retryable", request=r.request, response=r)
                 if r.status_code >= 400:      # bad key / model / request: retrying cannot help
                     last = f"HTTP {r.status_code}: {r.text[:160]}"
@@ -112,7 +124,7 @@ class LLMAgent:
                 if not last.startswith("HTTP"):
                     last = f"{type(e).__name__}: {str(e)[:120]}"
                 log.warning("LLM attempt %d failed: %s", attempt + 1, last)
-                if attempt < 2:
+                if attempt < 2 and not last.startswith("HTTP 429"):
                     await asyncio.sleep(1.0 * (attempt + 1))
         raise RuntimeError(f"LLM request failed ({last})")
 

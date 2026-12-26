@@ -402,3 +402,12 @@ def test_llm_agent_falls_back_to_rules_when_provider_is_down(http, monkeypatch):
     _, text, ev = chat(http, u, "order a dosa")
     assert any(e == "status" and "rules agent" in d["text"] for e, d in ev)
     assert "preview_order" in names(ev) and orders(http, u) == []
+
+
+async def test_tool_specs_accept_null_for_optional_args():
+    """gpt-oss style models send null for omitted optionals; providers validate against our schema."""
+    from app.agent.llm import tool_specs
+    specs = {x["function"]["name"]: x["function"]["parameters"] for x in await tool_specs()}
+    assert specs["preview_order"]["properties"]["budget"]["type"] == ["integer", "null"]
+    assert specs["place_order"]["properties"]["confirmation_id"]["type"] == "string"      # required stays strict
+    assert "confirmation_id" in specs["place_order"]["required"]
