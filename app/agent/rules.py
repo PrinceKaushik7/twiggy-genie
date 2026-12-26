@@ -544,7 +544,7 @@ class RulesAgent:
         cur = item["spice_level"]
         if re.search(r"less spicy|milder|mild|not (?:so )?spicy|kam spicy|thoda kam", nh):
             cands = [d for d in cands if d["spice_level"] < cur]
-            cands.sort(key=lambda d: (-d["rating"], abs(d["price"] - item["unit_price"])))
+            cands.sort(key=lambda d: (d["price"] > item["unit_price"], -d["rating"], abs(d["price"] - item["unit_price"])))
             why = f"less spicy, spice {cands[0]['spice_level']} vs {cur}" if cands else "less spicy"
         elif re.search(r"cheaper|less expensive|sasta", nh):
             cands = [d for d in cands if d["price"] < item["unit_price"]]
@@ -552,7 +552,7 @@ class RulesAgent:
             why = "cheaper"
         elif re.search(r"spicier|more spicy|zyada spicy|hotter", nh):
             cands = [d for d in cands if d["spice_level"] > cur]
-            cands.sort(key=lambda d: (-d["rating"], d["price"]))
+            cands.sort(key=lambda d: (d["price"] > item["unit_price"], -d["rating"], d["price"]))
             why = "spicier"
         else:
             words = [w for w in re.findall(r"[a-z]+", nh) if w not in {"something", "a", "an", "the", "else", "different"}]

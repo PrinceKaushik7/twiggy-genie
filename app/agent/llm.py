@@ -10,11 +10,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 
 import httpx
 
 from ..config import settings
+
+log = logging.getLogger("twiggy.llm")
 from ..mcp_server import mcp
 from .gate import stricter_diet
 
@@ -84,14 +87,18 @@ class LLMAgent:
     async def _chat(self, client: httpx.AsyncClient, messages: list[dict], tools: list[dict]) -> dict:
         body = {"model": settings.llm_model, "messages": messages, "tools": tools,
                 "tool_choice": "auto", "temperature": 0.2}
-        last: Exception | None = None
+        last = "no response"
         for attempt in range(3):
             try:
-                r = await client.post(f"{settings.llm_base_url}/chat/completions", json=body,
+                r = await client.post(f"{settings.llm_base_url.rstrip('/')}/chat/completions", json=body,
                                       headers={"Authorization": f"Bearer {settings.llm_api_key}"})
                 if r.status_code in (429, 500, 502, 503, 504):
+                    last = f"HTTP {r.status_code}: {r.text[:160]}"
                     raise httpx.HTTPStatusError("retryable", request=r.request, response=r)
-                r.raise_for_status()
+                if r.status_code >= 400:      # bad key / model / request: retrying cannot help
+                    last = f"HTTP {r.status_code}: {r.text[:160]}"
+                    log.error("LLM provider rejected the request: %s", last)
+                    break
                 data = r.json()
                 u = data.get("usage") or {}
                 self.usage["prompt_tokens"] += u.get("prompt_tokens", 0)
@@ -102,10 +109,12 @@ class LLMAgent:
                     + self.usage["completion_tokens"] / 1e6 * settings.llm_price_out, 6)
                 return data
             except (httpx.HTTPError, ValueError) as e:
-                last = e
+                if not last.startswith("HTTP"):
+                    last = f"{type(e).__name__}: {str(e)[:120]}"
+                log.warning("LLM attempt %d failed: %s", attempt + 1, last)
                 if attempt < 2:
                     await asyncio.sleep(1.0 * (attempt + 1))
-        raise RuntimeError(f"LLM request failed: {type(last).__name__}")
+        raise RuntimeError(f"LLM request failed ({last})")
 
     async def respond(self, user: dict, message: str, history: list[dict], state: dict, tools) -> str:
         specs = await tool_specs()
@@ -140,7 +149,7 @@ class LLMAgent:
                     final = "I got stuck while working on that. Could you rephrase or give me a bit more detail?"
         except Exception as e:
             # Provider down / bad key: degrade gracefully to the deterministic agent for this turn.
-            await tools.emit("status", {"text": f"LLM unavailable ({type(e).__name__}); using the built-in rules agent."})
+            await tools.emit("status", {"text": f"LLM unavailable ({str(e)[:200] or type(e).__name__}); using the built-in rules agent."})
             from .rules import RulesAgent
             return await RulesAgent().respond(user, message, history, state, tools)
         if not final:
