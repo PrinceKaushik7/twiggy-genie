@@ -97,15 +97,15 @@ class Settings:
 
     @property
     def llm_model(self) -> str:
-        return os.environ.get("LLM_MODEL", "llama-3.3-70b-versatile")
+        return os.environ.get("LLM_MODEL") or "openai/gpt-oss-120b"
 
     @property
     def llm_price_in(self) -> float:  # USD per 1M input tokens (for the eval cost column)
-        return _f("LLM_PRICE_IN_PER_M", 0.59)
+        return _f("LLM_PRICE_IN_PER_M", 0.15)
 
     @property
     def llm_price_out(self) -> float:
-        return _f("LLM_PRICE_OUT_PER_M", 0.79)
+        return _f("LLM_PRICE_OUT_PER_M", 0.60)
 
     @property
     def agent_mode(self) -> str:
