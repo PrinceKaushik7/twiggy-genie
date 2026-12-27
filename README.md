@@ -3,7 +3,7 @@
 Order food from **any MCP-capable AI assistant** (Claude, Cursor, MCP Inspector) or from Twiggy's own chat, **Genie**.
 One FastAPI process serves three things: the **Commerce API** (`/api`), the remote **MCP server** (`/mcp`) and the **Genie web app** (`/`).
 
-> **Live app:** `<PASTE YOUR LIVE URL HERE>`  ·  **MCP endpoint:** `<LIVE URL>/mcp`  ·  **Health:** `<LIVE URL>/api/health`
+> **Live app:** https://twiggy-genie-xiy8.onrender.com · **MCP endpoint:** https://twiggy-genie-xiy8.onrender.com/mcp · **Health:** https://twiggy-genie-xiy8.onrender.com/api/health
 
 Genie and external MCP clients use the **same tool functions**. Safety is enforced in code (server side), never only in a prompt.
 
@@ -112,8 +112,7 @@ Errors are tool errors with a stable code first, e.g. `INVALID_CONFIRMATION`, `C
 
 **Honest caveats.** The rules agent is deterministic and was tuned on these 40 phrasings, so 40/40 does not mean it generalises to arbitrary language; that is what the LLM mode is for. The eval is also strict on purpose: a *silent* substitution (e.g. giving Lemon Rice for "egg fried rice") counts as a failure; the agent must say it cannot get the dish. The dataset has no biryani restaurants in Delhi or Pune, so those intents pass only through that honest "closest alternative + preview" behaviour.
 
-**LLM mode:** `<PASTE RESULTS OF python scripts/eval.py --mode llm HERE: success rate, violations, avg tool calls, latency, cost>`
-The LLM agent is covered by tests against a scripted OpenAI-compatible server (a misbehaving model that tries to place in the same turn is stopped by the gate), but its real-model numbers have to be produced with your own key.
+**LLM mode:** Not measured at scale. The LLM agent ran end to end against Groq (openai/gpt-oss-120b) in manual tests (search, cart, preview, place after "yes"), and surfaced two issues that are now fixed (null optional arguments rejected by the provider, 429 handling). The free tier's tokens-per-minute limit makes a 40-intent run unreliable, so the live app uses the deterministic rules agent (AGENT_MODE=rules). With a higher-limit key: python scripts/eval.py --mode llm.
 
 ## Configuration
 
@@ -137,7 +136,7 @@ More detail and trade-offs: [ARCHITECTURE.md](ARCHITECTURE.md).
 This project was built with **Claude (Claude Code, Sonnet 5.5)** as a pair-programmer over the 5 days.
 
 * **AI did:** first drafts of the FastAPI/SQLite service, the MCP server, the guardrail module, the rules agent, the web UI, the tests and these docs, plus the debugging loops below.
-* **Human did:** `<EDIT: your decisions, what you reviewed/changed/ran, accounts, deployment>`.
+**Human did:** created the GitHub repo, set up and deployed the service on Render, configured env vars and keys, ran the test suite on Windows, tested the live app and found the LLM model-access, schema and rate-limit issues that were then fixed, and reviewed the code with the walkthrough guide.
 * **Bugs found by testing the AI's work (and fixed):** regex matched "at" inside "that arrives in 30 minutes"; "egg fried rice" for an egg-allergic user silently previewed another dish; the eval checker was too lenient and let that pass; "swap it for something less spicy" asked "which item?" with one item in the cart; Hinglish filler words made the agent claim it could not find paneer.
 * **Runtime LLM:** optional, any OpenAI-compatible provider; the app works fully without it.
 
